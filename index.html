@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Simulator</title>
+<style>
+  :root {
+    --bg: #0d1320;
+    --panel: #141c2d;
+    --line: #24304a;
+    --text: #e6ebf5;
+    --muted: #8a97b3;
+    --up: #2fc4a0;
+    --down: #ea5a62;
+    --accent: #f2b84b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    flex-direction: column;
+  }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: 0.2px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 280px; gap: 14px; padding: 14px 20px 20px; }
+  .chart-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 420px; min-width: 0; position: relative; }
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .toolbar .sym { font-weight: 650; margin-right: 6px; }
+  .toolbar .sym small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .spacer { flex: 1; }
+  button, select {
+    background: #1b2640; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  button:hover:not(:disabled), select:hover { border-color: #3a4c75; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #1a1405; border-color: var(--accent); font-weight: 650; }
+  .canvas-wrap { flex: 1; min-height: 0; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+  .row span:first-child { color: var(--muted); }
+  .pos { color: var(--up); }
+  .neg { color: var(--down); }
+  .trade-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .buy { background: var(--up); border-color: var(--up); color: #04231b; font-weight: 650; }
+  .sell { background: var(--down); border-color: var(--down); color: #2a0609; font-weight: 650; }
+  .close-btn { grid-column: 1 / -1; }
+  .log { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .log li { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid var(--line); }
+  .log li:first-child { border-top: 0; }
+  .empty { color: var(--muted); font-size: 13px; margin: 0; }
+  .help {
+    position: absolute; top: 56px; left: 12px; z-index: 5; width: min(320px, calc(100% - 24px));
+    background: #0f1626; border: 1px solid #3a4c75; border-radius: 10px; padding: 14px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  }
+  .help[hidden] { display: none; }
+  .help h3 { margin: 0 0 4px; font-size: 14px; }
+  .help p { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .help label { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin: 10px 0 2px; cursor: pointer; }
+  .help label.off { opacity: 0.45; cursor: not-allowed; }
+  .help input { margin-top: 3px; accent-color: var(--accent); }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    .chart-card { min-height: 380px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trading Simulator</h1>
+  <p>Practice on replayed candles. No real money, no future candles.</p>
+</header>
+
+<main>
+  <section class="chart-card" aria-label="Replay chart">
+    <div class="toolbar">
+      <div class="sym">NQ <small>1m &middot; sample data</small></div>
+      <button id="playBtn" class="primary">Play</button>
+      <button id="stepBtn">Step</button>
+      <button id="restartBtn">Restart</button>
+      <label for="speed" class="note">Speed</label>
+      <select id="speed">
+        <option value="1">1x</option>
+        <option value="2">2x</option>
+        <option value="5">5x</option>
+        <option value="10">10x</option>
+      </select>
+      <span class="spacer"></span>
+      <button id="helpBtn" aria-expanded="false" aria-controls="help">Help</button>
+    </div>
+    <div class="canvas-wrap"><canvas id="chart"></canvas></div>
+
+    <div class="help" id="help" hidden>
+      <h3>What to mark on the chart</h3>
+      <p>The chart starts clean. Turn on a concept to see where it appears in the replay so far.</p>
+      <label><input type="checkbox" id="optSwings"><span><strong>Highs and lows</strong><br><span class="note">Swing points: a candle whose high (or low) is the extreme of the three candles on each side. Price often reacts around them.</span></span></label>
+      <label><input type="checkbox" id="optFvg"><span><strong>Fair value gaps (FVG)</strong><br><span class="note">A gap between candle 1 and candle 3 that candle 2 moved too fast to fill. Price often returns to it. Shaded until price trades back through it.</span></span></label>
+      <label class="off"><input type="checkbox" disabled><span><strong>Order blocks</strong> <span class="note">(planned)</span></span></label>
+      <label class="off"><input type="checkbox" disabled><span><strong>IFVG</strong> <span class="note">(planned)</span></span></label>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Account (paper)</h2>
+      <div class="row"><span>Equity</span><span id="equity">$10,000.00</span></div>
+      <div class="row"><span>Realized P&amp;L</span><span id="realized">$0.00</span></div>
+      <div class="row"><span>Open P&amp;L</span><span id="open">$0.00</span></div>
+      <div class="row"><span>Position</span><span id="posText">Flat</span></div>
+      <div class="trade-btns">
+        <button id="buyBtn" class="buy">Buy</button>
+        <button id="sellBtn" class="sell">Sell</button>
+        <button id="closeBtn" class="close-btn">Close position</button>
+      </div>
+      <p class="note" style="margin:10px 0 0">1 contract, $20 per point, filled at the current candle's close.</p>
+    </div>
+    <div class="card">
+      <h2>Recent trades</h2>
+      <p class="empty" id="emptyLog">No trades yet. Press Play, then Buy or Sell.</p>
+      <ul class="log" id="log"></ul>
+    </div>
+    <p class="note">Candles here are randomly generated sample data for demonstration. Replace them with real historical data from your own data provider.</p>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // ---------- Sample data (seeded, so it is the same every time) ----------
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rand = mulberry32(2026);
+  function gauss() {
+    let u = 0, v = 0;
+    while (!u) u = rand();
+    while (!v) v = rand();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  const tick = x => Math.round(x * 4) / 4;
+
+  const TOTAL = 500;
+  const candles = [];
+  let price = 18000;
+  for (let i = 0; i < TOTAL; i++) {
+    const o = price;
+    const drift = Math.sin(i / 35) * 1.2;
+    const c = o + drift + gauss() * 6;
+    const h = Math.max(o, c) + Math.abs(gauss()) * 3;
+    const l = Math.min(o, c) - Math.abs(gauss()) * 3;
+    candles.push({ o: tick(o), h: tick(h), l: tick(l), c: tick(c) });
+    price = c;
+  }
+
+  // ---------- State ----------
+  const START_IDX = 60;
+  const WINDOW = 90;          // candles visible at once
+  const POINT_VALUE = 20;     // dollars per point, one contract
+  const START_BALANCE = 10000;
+  const state = {
+    idx: START_IDX, playing: false, speed: 1, timer: null,
+    pos: null, realized: 0, trades: [],
+    swings: false, fvg: false
+  };
+
+  // ---------- Elements ----------
+  const $ = id => document.getElementById(id);
+  const canvas = $('chart'), ctx = canvas.getContext('2d');
+  const playBtn = $('playBtn');
+
+  const css = getComputedStyle(document.documentElement);
+  const C = n => css.getPropertyValue(n).trim();
+
+  function fmtMoney(n) {
+    return (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function timeLabel(i) {
+    const m = 9 * 60 + 30 + i;
+    return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  }
+
+  // ---------- Drawing ----------
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const pw = Math.round(rect.width * dpr), ph = Math.round(rect.height * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = rect.width, h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const padL = 8, padR = 70, padT = 12, padB = 26;
+    const cw = w - padL - padR, ch = h - padT - padB;
+    const start = Math.max(0, state.idx - WINDOW + 1);
+    const slots = WINDOW + 8;
+    const step = cw / slots;
+    const bodyW = Math.max(2, step * 0.62);
+
+    let lo = Infinity, hi = -Infinity;
+    for (let i = start; i <= state.idx; i++) {
+      lo = Math.min(lo, candles[i].l);
+      hi = Math.max(hi, candles[i].h);
+    }
+    if (state.pos) { lo = Math.min(lo, state.pos.entry); hi = Math.max(hi, state.pos.entry); }
+    const pad = (hi - lo) * 0.08 || 1;
+    lo -= pad; hi += pad;
+
+    const X = i => padL + (i - start + 0.5) * step;
+    const Y = p => padT + (hi - p) / (hi - lo) * ch;
+
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+
+    // grid + price axis
+    ctx.lineWidth = 1;
+    for (let g = 0; g <= 6; g++) {
+      const p = lo + (hi - lo) * g / 6;
+      const y = Math.round(Y(p)) + 0.5;
+      ctx.strokeStyle = C('--line');
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.fillStyle = C('--muted');
+      ctx.textAlign = 'left';
+      ctx.fillText(p.toFixed(2), padL + cw + 8, y);
+    }
+    // time axis
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C('--muted');
+    for (let i = start; i <= state.idx; i++) {
+      if (i % 15 === 0) ctx.fillText(timeLabel(i), X(i), h - padB / 2 + 2);
+    }
+
+    // fair value gaps (only from candles already revealed)
+    if (state.fvg) {
+      for (let j = Math.max(2, start); j <= state.idx; j++) {
+        const a = candles[j - 2], c = candles[j];
+        let zoneLo = null, zoneHi = null, bull = false;
+        if (c.l > a.h) { zoneLo = a.h; zoneHi = c.l; bull = true; }
+        else if (c.h < a.l) { zoneLo = c.h; zoneHi = a.l; bull = false; }
+        if (zoneLo === null) continue;
+        let endI = state.idx;
+        for (let k = j + 1; k <= state.idx; k++) {
+          if (bull && candles[k].l <= zoneLo) { endI = k; break; }
+          if (!bull && candles[k].h >= zoneHi) { endI = k; break; }
+        }
+        const x0 = X(j - 2) - step / 2, x1 = X(endI) + step / 2;
+        ctx.fillStyle = bull ? 'rgba(47,196,160,0.16)' : 'rgba(234,90,98,0.16)';
+        ctx.fillRect(x0, Y(zoneHi), x1 - x0, Y(zoneLo) - Y(zoneHi));
+        ctx.fillStyle = bull ? C('--up') : C('--down');
+        ctx.textAlign = 'left';
+        ctx.fillText('FVG', x0 + 3, Y(zoneHi) + 8);
+      }
+    }
+
+    // candles
+    for (let i = start; i <= state.idx; i++) {
+      const k = candles[i];
+      const up = k.c >= k.o;
+      const col = up ? C('--up') : C('--down');
+      const x = X(i);
+      ctx.strokeStyle = col; ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, Y(k.h)); ctx.lineTo(Math.round(x) + 0.5, Y(k.l)); ctx.stroke();
+      const top = Y(Math.max(k.o, k.c)), bot = Y(Math.min(k.o, k.c));
+      ctx.fillRect(x - bodyW / 2, top, bodyW, Math.max(1, bot - top));
+    }
+
+    // swing highs / lows (confirmed: three candles on each side already shown)
+    if (state.swings) {
+      const n = 3;
+      ctx.textAlign = 'center';
+      for (let i = Math.max(n, start); i <= state.idx - n; i++) {
+        let isHigh = true, isLow = true;
+        for (let d = 1; d <= n; d++) {
+          if (candles[i].h <= candles[i - d].h || candles[i].h <= candles[i + d].h) isHigh = false;
+          if (candles[i].l >= candles[i - d].l || candles[i].l >= candles[i + d].l) isLow = false;
+        }
+        if (isHigh) { ctx.fillStyle = C('--accent'); ctx.fillText('H', X(i), Y(candles[i].h) - 9); }
+        if (isLow)  { ctx.fillStyle = C('--accent'); ctx.fillText('L', X(i), Y(candles[i].l) + 10); }
+      }
+    }
+
+    // open position line
+    if (state.pos) {
+      const y = Math.round(Y(state.pos.entry)) + 0.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = C('--accent');
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = C('--accent');
+      ctx.textAlign = 'left';
+      ctx.fillText((state.pos.side === 'long' ? 'Long ' : 'Short ') + state.pos.entry.toFixed(2), padL + 6, y - 8);
+    }
+
+    // last price tag
+    const last = candles[state.idx];
+    const ly = Y(last.c);
+    ctx.fillStyle = last.c >= last.o ? C('--up') : C('--down');
+    ctx.fillRect(padL + cw + 2, ly - 9, padR - 4, 18);
+    ctx.fillStyle = '#06110e';
+    ctx.textAlign = 'left';
+    ctx.fillText(last.c.toFixed(2), padL + cw + 8, ly);
+  }
+
+  // ---------- Account + UI ----------
+  function openPnl() {
+    if (!state.pos) return 0;
+    const diff = candles[state.idx].c - state.pos.entry;
+    return diff * (state.pos.side === 'long' ? 1 : -1) * POINT_VALUE;
+  }
+  function signClass(el, v) {
+    el.classList.toggle('pos', v > 0);
+    el.classList.toggle('neg', v < 0);
+  }
+  function refresh() {
+    const op = openPnl();
+    $('realized').textContent = fmtMoney(state.realized);
+    $('open').textContent = fmtMoney(op);
+    $('equity').textContent = fmtMoney(START_BALANCE + state.realized + op);
+    signClass($('realized'), state.realized);
+    signClass($('open'), op);
+    $('posText').textContent = state.pos
+      ? (state.pos.side === 'long' ? 'Long ' : 'Short ') + state.pos.entry.toFixed(2)
+      : 'Flat';
+    $('buyBtn').disabled = !!state.pos;
+    $('sellBtn').disabled = !!state.pos;
+    $('closeBtn').disabled = !state.pos;
+    const atEnd = state.idx >= candles.length - 1;
+    $('stepBtn').disabled = atEnd;
+    playBtn.disabled = atEnd;
+    playBtn.textContent = state.playing ? 'Pause' : 'Play';
+
+    const log = $('log');
+    log.innerHTML = '';
+    state.trades.slice(0, 6).forEach(t => {
+      const li = document.createElement('li');
+      const a = document.createElement('span');
+      a.textContent = (t.side === 'long' ? 'Long' : 'Short') + ' ' + t.entry.toFixed(2) + ' to ' + t.exit.toFixed(2);
+      const b = document.createElement('span');
+      b.textContent = fmtMoney(t.pnl);
+      b.className = t.pnl >= 0 ? 'pos' : 'neg';
+      li.append(a, b);
+      log.appendChild(li);
+    });
+    $('emptyLog').hidden = state.trades.length > 0;
+    draw();
+  }
+
+  // ---------- Trading ----------
+  function openTrade(side) {
+    if (state.pos) return;
+    state.pos = { side, entry: candles[state.idx].c };
+    refresh();
+  }
+  function closeTrade() {
+    if (!state.pos) return;
+    const exit = candles[state.idx].c;
+    const pnl = (exit - state.pos.entry) * (state.pos.side === 'long' ? 1 : -1) * POINT_VALUE;
+    state.realized += pnl;
+    state.trades.unshift({ side: state.pos.side, entry: state.pos.entry, exit, pnl });
+    state.pos = null;
+    refresh();
+  }
+
+  // ---------- Replay controls ----------
+  function advance() {
+    if (state.idx >= candles.length - 1) { pause(); refresh(); return; }
+    state.idx++;
+    if (state.idx >= candles.length - 1) pause();
+    refresh();
+  }
+  function schedule() {
+    clearInterval(state.timer);
+    state.timer = setInterval(advance, 1000 / state.speed);
+  }
+  function play() { if (state.playing) return; state.playing = true; schedule(); refresh(); }
+  function pause() { state.playing = false; clearInterval(state.timer); }
+  function restart() {
+    pause();
+    state.idx = START_IDX; state.pos = null; state.realized = 0; state.trades = [];
+    refresh();
+  }
+
+  playBtn.addEventListener('click', () => { state.playing ? (pause(), refresh()) : play(); });
+  $('stepBtn').addEventListener('click', () => { pause(); advance(); });
+  $('restartBtn').addEventListener('click', restart);
+  $('speed').addEventListener('change', e => {
+    state.speed = Number(e.target.value);
+    if (state.playing) schedule();
+  });
+  $('buyBtn').addEventListener('click', () => openTrade('long'));
+  $('sellBtn').addEventListener('click', () => openTrade('short'));
+  $('closeBtn').addEventListener('click', closeTrade);
+
+  const helpPanel = $('help'), helpBtn = $('helpBtn');
+  helpBtn.addEventListener('click', () => {
+    helpPanel.hidden = !helpPanel.hidden;
+    helpBtn.setAttribute('aria-expanded', String(!helpPanel.hidden));
+  });
+  $('optSwings').addEventListener('change', e => { state.swings = e.target.checked; draw(); });
+  $('optFvg').addEventListener('change', e => { state.fvg = e.target.checked; draw(); });
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
+    if (e.code === 'ArrowRight') { $('stepBtn').click(); }
+  });
+
+  window.addEventListener('resize', draw);
+  refresh();
+})();
+</script>
+</body>
+</html>
